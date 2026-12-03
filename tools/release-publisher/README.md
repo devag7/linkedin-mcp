@@ -92,3 +92,18 @@ are unchanged in glob 14. Publication passes an already packed tarball, so npm's
 own file selection is not used to choose published bytes. Local evidence and
 smoke results are in the [November 4 publisher repair](../../docs/SECURITY_REPAIR_2026-11-04.md).
 Remove these majors once an npm release bundles fixed versions.
+
+December 3: the installed CLI audit failed again. glob 14.0.3 and minimatch
+11.0.4 picked up new advisories
+([glob ignore braceExpandMax](https://github.com/advisories/GHSA-qxr8-q827-836c),
+[minimatch](https://github.com/advisories/GHSA-cf2h-pxjq-68xw) and two siblings);
+the locked replacements advance to glob 14.0.7 and minimatch 11.0.10, with
+@isaacs/nonrecursive-glob-match 1.1.0. npm's bundled tar 7.5.22 also has 20
+advisories fixed only in tar 8.0.2+. tar 8 cannot replace it: npm 12.2.1 pack,
+publish and install all fail with tar 8.1.0 (`source.once is not a function`).
+These tar advisories cover extracting hostile archives, while this CLI only reads
+the tarball the same workflow packed. They are accepted by exact GHSA id in
+`acceptedAdvisories`, pinned to tar 7.5.22. Any other advisory, package or tar
+version still fails the release. Remove the exception once an npm release bundles
+a fixed tar. Locally the patched installation audits clean apart from that list,
+and `publish --dry-run` of a packed tarball and an install from it both succeed.
