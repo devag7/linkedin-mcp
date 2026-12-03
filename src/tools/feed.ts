@@ -26,7 +26,7 @@ export function registerFeedTools(
   registerTool(
     server,
     'get_feed',
-    'Get recent posts from your LinkedIn home feed (author + post text).',
+    'Read the posts currently in your own LinkedIn home feed, in the order LinkedIn shows them: author and post text, up to 25 per call, paged with offset or cursor. Read-only, through your signed-in session, and paced and capped like every read. For one company\'s posts use get_company_posts; to react to or comment on a post, use react_to_post or comment_on_post.',
     {
       ...pageFields,
       count: z.number().int().min(1).max(25).default(10).describe('Number of posts (default 10)'),
@@ -44,7 +44,7 @@ export function registerFeedTools(
   registerTool(
     server,
     'get_notifications',
-    'Get your recent LinkedIn notifications (headline, time, read state).',
+    'Read your own recent LinkedIn notifications: headline, time and read or unread state, up to 50 per call, paged with offset or cursor. Read-only, through your signed-in session, and paced and capped like every read. For pending connection requests use get_pending_invitations; for messages use get_inbox and get_conversation.',
     {
       ...pageFields,
       count: z
