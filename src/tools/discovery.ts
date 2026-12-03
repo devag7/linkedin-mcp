@@ -173,7 +173,7 @@ export function registerDiscoveryTools(
   registerTool(
     server,
     'get_company',
-    'Get a company by its LinkedIn URL slug (e.g. "google", "microsoft"). Returns name, description, website, industry, size, HQ.',
+    'Get one company\'s LinkedIn page by its URL slug, the part after /company/ (e.g. "google", "microsoft"): name, description, website, industry, size and headquarters, plus the source URL. Read-only, through your signed-in session, and paced and capped like every read. If you only know the name, find the slug with search_companies first; for the company\'s posts use get_company_posts, and for its people use get_company_employees.',
     {
       universal_name: z.string().min(1).describe('Company URL slug, e.g. "google"'),
     },
