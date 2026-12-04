@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
+  acceptedAdvisories,
   bundleAdditions,
+  checkAudit,
   bundleDependencyChanges,
   bundlePatches,
   hardenPublisherCache,
@@ -164,5 +166,20 @@ describe('publisher-only cache prohibition guard', () => {
       expect(policy.useStaleWhileRevalidate()).toBe(true);
       expect(policy._useStaleIfError()).toBe(true);
     }
+  });
+  it('accepts only the reviewed tar advisories at the pinned tar version', () => {
+    const { root, writePackage } = fixture();
+    const { version, ids } = acceptedAdvisories.tar;
+    writePackage('node_modules/npm/node_modules/tar', 'tar', version);
+    const advisory = (id: string) => ({ title: id, url: `https://github.com/advisories/${id}` });
+    const report = (via: object[], extra: Record<string, object> = {}) => ({
+      vulnerabilities: { npm: { via: ['tar'] }, tar: { via }, ...extra },
+    });
+    expect(() => checkAudit(report(ids.map(advisory)), root)).not.toThrow();
+    expect(() => checkAudit({ vulnerabilities: {} }, root)).not.toThrow();
+    expect(() => checkAudit(report([advisory('GHSA-zzzz-zzzz-zzzz')]), root)).toThrow('tar: GHSA-zzzz-zzzz-zzzz');
+    expect(() => checkAudit(report([], { glob: { via: [advisory(ids[0])] } }), root)).toThrow('glob: ' + ids[0]);
+    writePackage('node_modules/npm/node_modules/tar', 'tar', '7.5.23');
+    expect(() => checkAudit(report([advisory(ids[0])]), root)).toThrow('Unreviewed publisher advisories');
   });
 });
