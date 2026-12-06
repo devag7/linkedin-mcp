@@ -9,7 +9,14 @@ import {
 } from '../scripts/finalize-verified-4.4.0.mjs';
 import { readMetadata, RELEASE_USER_AGENT } from '../scripts/release.mjs';
 
-const server = JSON.parse(readFileSync('server.json', 'utf8'));
+// The recovery helper is bound to the 4.4.0 publication, so pin the fixture to
+// that version rather than whatever server.json says today.
+const current = JSON.parse(readFileSync('server.json', 'utf8'));
+const server = {
+  ...current,
+  version: RECOVERY.version,
+  packages: current.packages.map((p: { version?: string }) => ({ ...p, version: RECOVERY.version })),
+};
 const helperHead = 'a'.repeat(40);
 const context = () => ({
   env: {

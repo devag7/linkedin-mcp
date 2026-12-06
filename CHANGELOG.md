@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.4.1] — Clearer tool descriptions
+
+Rewrites the `get_company`, `get_feed` and `get_notifications` descriptions to
+say what each returns, how paging works and which sibling tool to use. Pins
+patched hono, @hono/node-server, cross-spawn and minimatch through pnpm
+overrides, refreshes the isolated release publisher's audited replacements, and
+adds an author URL to the package metadata. No tool, schema or behaviour change.
+
 ## [4.1.2] — Security update
 
 Updates Zod to 4.6.7 and affected runtime/publisher dependencies; preserves 24
