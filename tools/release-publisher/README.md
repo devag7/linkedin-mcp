@@ -107,3 +107,10 @@ the tarball the same workflow packed. They are accepted by exact GHSA id in
 version still fails the release. Remove the exception once an npm release bundles
 a fixed tar. Locally the patched installation audits clean apart from that list,
 and `publish --dry-run` of a packed tarball and an install from it both succeed.
+
+December 6: tar published one more advisory of the same kind,
+[GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f)
+(unbounded memory while decompressing a hostile archive, fixed only in tar 8).
+npm 12.2.3, the newest release, still bundles tar 7.5.22, so the id joins the
+reviewed list for the same reason: the release job only packs and publishes its
+own tarball.
