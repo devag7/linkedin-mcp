@@ -114,3 +114,10 @@ December 6: tar published one more advisory of the same kind,
 npm 12.2.3, the newest release, still bundles tar 7.5.22, so the id joins the
 reviewed list for the same reason: the release job only packs and publishes its
 own tarball.
+
+December 12: two more advisories of the same kind,
+[GHSA-5qxq-cgm8-6j7r](https://github.com/advisories/GHSA-5qxq-cgm8-6j7r) and
+[GHSA-343g-5v7x-x325](https://github.com/advisories/GHSA-343g-5v7x-x325)
+(a hostile archive's long symlink paths exhaust memory during async extract,
+fixed only in tar 8). npm 12.2.3 still bundles tar 7.5.22, so both ids join the
+reviewed list: the release job never extracts an archive it did not pack.

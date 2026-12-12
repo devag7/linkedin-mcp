@@ -55,6 +55,8 @@ export const acceptedAdvisories = {
     'GHSA-xm6h-2993-3ch9',
     'GHSA-9hmx-4f52-v64x',
     'GHSA-9239-v992-p74f',
+    'GHSA-5qxq-cgm8-6j7r',
+    'GHSA-343g-5v7x-x325',
   ] },
 };
 const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
