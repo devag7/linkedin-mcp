@@ -31,6 +31,7 @@ import { CLIENTS, clientConfiguration, setupReport, type SetupClient } from './s
 import { VERSION } from './version.js';
 import { loadConfig } from './config/env.js';
 import { dataInventory } from './data-inventory.js';
+import { maybeOfferStar } from './star-prompt.js';
 import {
   retirementPreview,
   retirementRecoveryPreview,
@@ -432,6 +433,7 @@ async function main(): Promise<void> {
   // Handle special commands
   if (config.action === 'login') {
     const ok = await interactiveBrowserLogin(loadConfig(), logger);
+    if (ok) await maybeOfferStar();
     process.exit(ok ? 0 : 1);
   }
 

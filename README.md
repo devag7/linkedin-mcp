@@ -10,6 +10,8 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![MCP](https://img.shields.io/badge/MCP-Compatible-purple?logo=anthropic&logoColor=white)](https://modelcontextprotocol.io/)
 [![Glama score](https://glama.ai/mcp/servers/devag7/linkedin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/devag7/linkedin-mcp)
+[![GitHub stars](https://img.shields.io/github/stars/devag7/linkedin-mcp?style=social)](https://github.com/devag7/linkedin-mcp)
+[![Follow @devag7](https://img.shields.io/github/followers/devag7?label=Follow%20%40devag7&style=social)](https://github.com/devag7)
 
 **Structured LinkedIn reads for MCP clients — profiles, jobs, companies and inbox data, with guided offline setup and explicit safety limits.**
 
@@ -17,6 +19,9 @@
 
 > This is an unofficial LinkedIn integration and accounts can be restricted.
 > Review [Account safety](#-account-safety) and [SECURITY.md](SECURITY.md) before use.
+
+⭐ If LinkedIn MCP saves you time, [star the repo](https://github.com/devag7/linkedin-mcp) so others can find it, and [follow @devag7](https://github.com/devag7) for new tools.
+After a successful `--login` the CLI mentions this once in your terminal and can star it with your own `gh` login if you type `y`. It never appears in MCP server mode or CI; set `LINKEDIN_MCP_NO_STAR_PROMPT=1` to turn it off.
 
 </div>
 
