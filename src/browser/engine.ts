@@ -163,8 +163,8 @@ export class BrowserEngine {
   }
 
   /** Inspect a DOM fallback before extracting content or trying another request. */
-  async assertPageSafe(page: Page, status?: number): Promise<void> {
-    if (this.safety) await this.safety.inspectPage(page, status);
+  async assertPageSafe(page: Page, status?: number, settled = false): Promise<void> {
+    if (this.safety) await this.safety.inspectPage(page, status, settled);
   }
 
   /**

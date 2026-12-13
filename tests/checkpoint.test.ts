@@ -137,83 +137,85 @@ it('reports a local read deadline separately from auth failure or checkpoint', a
   expect(f.breaker.isGlobalOpen()).toBe(false);
 });
 
-const domPage = (title: string, url = 'https://www.linkedin.com/search/results/people/') =>
-  ({ url: () => url, evaluate: vi.fn(async () => title) }) as unknown as Page & {
-    evaluate: ReturnType<typeof vi.fn>;
-  };
-
-it.each(['Just a moment...', 'Attention Required! | Cloudflare'])(
-  'treats a Cloudflare interstitial page (%s) as a hard stop, not an empty page',
-  async (title) => {
-    const f = fixture();
-    const page = domPage(title);
-    await expect(new BrowserSafety(f.breaker).inspectPage(page, 200)).rejects.toMatchObject({
-      code: 'CHECKPOINT_REQUIRED',
-    });
-    expect(f.breaker.isGlobalOpen()).toBe(true);
-  },
-);
-
-it('lets an ordinary results page through', async () => {
-  const f = fixture();
-  await expect(
-    new BrowserSafety(f.breaker).inspectPage(domPage('People | Search | LinkedIn'), 200),
-  ).resolves.toBeUndefined();
-  expect(f.breaker.isGlobalOpen()).toBe(false);
-});
-
-it.each([
-  [429, 'RATE_LIMITED'],
-  [401, 'AUTH_REQUIRED'],
-  [403, 'AUTH_REQUIRED'],
-  [404, 'NOT_FOUND'],
-  [500, 'HTTP_ERROR'],
-  [503, 'HTTP_ERROR'],
-])('names a page that answered HTTP %i as %s', async (status, code) => {
-  const f = fixture();
-  await expect(
-    new BrowserSafety(f.breaker).inspectPage(domPage('LinkedIn'), status),
-  ).rejects.toMatchObject({ code });
-  expect(f.breaker.isGlobalOpen()).toBe(false);
-});
-
-it('never returns an empty people search from a challenge page', async () => {
+// --- DOM reads: barrier pages are named, never an empty success -------------
+const row = {
+  name: 'Fixture Person',
+  publicIdentifier: 'fixture',
+  profileUrl: 'https://x/in/fixture',
+};
+/** A fake page whose evaluate() answers each call in turn: titles first, then extraction. */
+function domFixture(opts: { titles: string[]; status: number; rows?: unknown[] }) {
   const f = fixture();
   const safety = new BrowserSafety(f.breaker);
+  const answers: unknown[] = [...opts.titles, opts.rows ?? []];
   const page = {
-    ...domPage('Just a moment...'),
-    goto: vi.fn(async () => ({ status: () => 200 })),
-    waitForSelector: vi.fn(async () => {
-      throw new Error('timeout');
-    }),
+    url: () => 'https://www.linkedin.com/search/results/people/',
+    evaluate: vi.fn(async () => answers.shift()),
+    goto: vi.fn(async () => ({ status: () => opts.status })),
+    waitForSelector: vi.fn(async () => undefined),
     waitForTimeout: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
   };
   const engine = {
     newPage: async () => page,
-    assertPageSafe: (p: Page, status?: number) => safety.inspectPage(p, status),
+    assertPageSafe: (p: Page, status?: number, settled?: boolean) =>
+      safety.inspectPage(p, status, settled),
   } as unknown as BrowserEngine;
-  await expect(scrapePeopleSearch(engine, 'recruiter', 5, logger)).rejects.toMatchObject({
-    code: 'CHECKPOINT_REQUIRED',
-  });
-  expect(page.close).toHaveBeenCalled();
-  // Only the bounded title probe ran; no extraction script touched the page.
-  expect(page.evaluate).toHaveBeenCalledTimes(1);
+  return { f, page, engine };
+}
+
+it('does not judge a Cloudflare interstitial at the first check; it may still be clearing', async () => {
+  const f = fixture();
+  const page = { url: () => 'https://www.linkedin.com/', evaluate: async () => 'Just a moment...' };
+  await expect(
+    new BrowserSafety(f.breaker).inspectPage(page as unknown as Page, 200),
+  ).resolves.toBeUndefined();
+  expect(f.breaker.isGlobalOpen()).toBe(false);
 });
 
-it('names an error status on a DOM page instead of returning an empty list', async () => {
-  const f = fixture();
-  const safety = new BrowserSafety(f.breaker);
-  const page = {
-    ...domPage('LinkedIn'),
-    goto: vi.fn(async () => ({ status: () => 429 })),
-    close: vi.fn(async () => undefined),
-  };
-  const engine = {
-    newPage: async () => page,
-    assertPageSafe: (p: Page, status?: number) => safety.inspectPage(p, status),
-  } as unknown as BrowserEngine;
-  await expect(scrapePeopleSearch(engine, 'recruiter', 5, logger)).rejects.toMatchObject({
-    code: 'RATE_LIMITED',
+it.each(['Just a moment...', 'Attention Required! | Cloudflare'])(
+  'stops on a Cloudflare interstitial (%s) that is still showing after the wait',
+  async (title) => {
+    const t = domFixture({ titles: [title, title], status: 200 });
+    await expect(scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+      code: 'CHECKPOINT_REQUIRED',
+    });
+    expect(t.f.breaker.isGlobalOpen()).toBe(true);
+    expect(t.page.close).toHaveBeenCalled();
+    // Only the two bounded title probes ran; the extraction script never did.
+    expect(t.page.evaluate).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('returns rows when a challenge clears during the wait', async () => {
+  const t = domFixture({
+    titles: ['Just a moment...', 'People | LinkedIn'],
+    status: 200,
+    rows: [row],
   });
+  expect(await scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).toEqual([row]);
+  expect(t.f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it.each([
+  [429, 'RATE_LIMITED'],
+  [403, 'AUTH_REQUIRED'],
+  [404, 'NOT_FOUND'],
+  [503, 'HTTP_ERROR'],
+])('names an empty page that answered HTTP %i as %s', async (status, code) => {
+  const t = domFixture({ titles: ['LinkedIn', 'LinkedIn'], status });
+  await expect(scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+    code,
+  });
+  expect(t.f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it('keeps rows from a page whose first response was an error status', async () => {
+  const t = domFixture({ titles: ['People', 'People'], status: 403, rows: [row] });
+  expect(await scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).toEqual([row]);
+});
+
+it('still returns an empty list for a normal page with no results', async () => {
+  const t = domFixture({ titles: ['People', 'People'], status: 200 });
+  expect(await scrapePeopleSearch(t.engine, 'zzzz', 5, logger)).toEqual([]);
 });

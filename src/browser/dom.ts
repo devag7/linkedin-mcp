@@ -10,6 +10,7 @@
 
 import type { BrowserEngine } from './engine.js';
 import type { Logger } from '../types.js';
+import { assertEmptyPageStatus } from './safety.js';
 
 export interface ScrapedPerson {
   name?: string;
@@ -41,7 +42,7 @@ export async function scrapePeopleSearch(
     await page.waitForSelector('a[href*="/in/"]', { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
 
-    await engine.assertPageSafe(page);
+    await engine.assertPageSafe(page, undefined, true);
     const results = await page.evaluate((max: number) => {
       const clean = (s: string | null | undefined): string | undefined =>
         (s ?? '').replace(/\s+/g, ' ').trim() || undefined;
@@ -105,6 +106,7 @@ export async function scrapePeopleSearch(
     }, count);
 
     logger.debug('scrapePeopleSearch', { found: results.length });
+    assertEmptyPageStatus(response?.status(), results.length);
     return results as ScrapedPerson[];
   } finally {
     await page.close().catch(() => {});
@@ -133,7 +135,7 @@ export async function scrapeCompanySearch(
     await engine.assertPageSafe(page, response?.status());
     await page.waitForSelector('a[href*="/company/"]', { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
-    await engine.assertPageSafe(page);
+    await engine.assertPageSafe(page, undefined, true);
     const results = await page.evaluate((max: number) => {
       const clean = (s: string | null | undefined): string | undefined =>
         (s ?? '').replace(/\s+/g, ' ').trim() || undefined;
@@ -172,6 +174,7 @@ export async function scrapeCompanySearch(
       return out;
     }, count);
     logger.debug('scrapeCompanySearch', { found: results.length });
+    assertEmptyPageStatus(response?.status(), results.length);
     return results as ScrapedCompanyResult[];
   } finally {
     await page.close().catch(() => {});
@@ -208,7 +211,7 @@ export async function scrapeCompany(
     await page.waitForSelector('h1', { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
 
-    await engine.assertPageSafe(page);
+    await engine.assertPageSafe(page, undefined, true);
     const data = await page.evaluate(() => {
       const clean = (s: string | null | undefined): string | undefined =>
         (s ?? '').replace(/\s+/g, ' ').trim() || undefined;
@@ -293,7 +296,7 @@ export async function scrapeCompanyPosts(
     await page.mouse.wheel(0, 3000).catch(() => {});
     await page.waitForTimeout(1500);
 
-    await engine.assertPageSafe(page);
+    await engine.assertPageSafe(page, undefined, true);
     const posts = await page.evaluate((max: number) => {
       const clean = (s: string | null | undefined): string | undefined =>
         (s ?? '').replace(/\s+/g, ' ').trim() || undefined;
@@ -323,6 +326,7 @@ export async function scrapeCompanyPosts(
     }, count);
 
     logger.debug('scrapeCompanyPosts', { found: posts.length });
+    assertEmptyPageStatus(response?.status(), posts.length);
     return posts as ScrapedCompanyPost[];
   } finally {
     await page.close().catch(() => {});
@@ -357,7 +361,7 @@ export async function scrapeCompanyEmployees(
     await page.mouse.wheel(0, 2500).catch(() => {});
     await page.waitForTimeout(1500);
 
-    await engine.assertPageSafe(page);
+    await engine.assertPageSafe(page, undefined, true);
     const employees = await page.evaluate((max: number) => {
       const clean = (s: string | null | undefined): string | undefined =>
         (s ?? '').replace(/\s+/g, ' ').trim() || undefined;
@@ -400,6 +404,7 @@ export async function scrapeCompanyEmployees(
     }, count);
 
     logger.debug('scrapeCompanyEmployees', { found: employees.length });
+    assertEmptyPageStatus(response?.status(), employees.length);
     return employees as ScrapedEmployee[];
   } finally {
     await page.close().catch(() => {});
