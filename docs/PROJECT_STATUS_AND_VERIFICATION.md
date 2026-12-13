@@ -159,3 +159,124 @@ Licence note: MIT, see [LICENSE](../LICENSE). Missing files caused by cloud
 synchronization were recovered from the committed revision with maintainer
 authorization. The 3.0.0 core scope and destination receipts are tracked in
 release readiness. Not affiliated with LinkedIn.
+
+---
+
+## Previous quick start (pinned to 4.4.0) and source diagnosis
+
+Using Claude Code? See [Claude Code plugin](../SETUP_GUIDE.md#claude-code-plugin). Comparing
+Claude routes (plugin, MCPB, ZIP, JSON)? See
+[choose one Claude installation route](../SETUP_GUIDE.md#choose-one-claude-installation-route).
+
+Use Node.js 20 or later and Google Chrome. The commands below target 4.4.0;
+check its [release availability](https://github.com/devag7/linkedin-mcp/releases/tag/v4.4.0)
+and [verification status](https://github.com/devag7/linkedin-mcp/blob/main/docs/RELEASE_READINESS_4.4.0.md) before installing.
+Setup is offline; login and subsequent reads
+are deliberate account actions. For a stable installation path and Windows
+commands, see the [setup guide](../SETUP_GUIDE.md). On Windows, 4.1.1 retains the
+requirement that state paths stay beneath the actual `%USERPROFILE%` tree. A custom path outside it
+will be refused even when an older version accepted it. See the
+[migration notes](RELEASE_NOTES_4.0.0.md#upgrade-notes-and-limits).
+
+**1. Diagnose offline:**
+
+```bash
+npm install --prefix "$HOME/.local/share/linkedin-mcp" linkedin-mcp-tools@4.4.0
+node "$HOME/.local/share/linkedin-mcp/node_modules/linkedin-mcp-tools/dist/index.js" --setup cursor
+```
+
+Also accepts `claude-desktop` or `vscode`. Resolve the reported local issues, then
+merge the generated entry into your existing client file. Setup performs no login
+or account request. Use a stable local installation and regenerate its entry
+after upgrades; the report pins its installed build rather than a temporary path.
+
+**2. Log in once** (opens a real Chrome window — sign in, solve any captcha/2FA):
+
+```bash
+node "$HOME/.local/share/linkedin-mcp/node_modules/linkedin-mcp-tools/dist/index.js" --login
+```
+
+Needs Google Chrome installed (or run `npx patchright install chrome` once). Your
+session — Cloudflare clearance and all — persists to `~/.linkedin-mcp/profile/`.
+
+**3. Configure your client.** Prefer the generated entry above. For clients
+accepting `mcpServers`, this version-pinned example is an alternative:
+
+```json
+{
+  "mcpServers": {
+    "linkedin": {
+      "command": "npx",
+      "args": ["-y", "linkedin-mcp-tools@4.4.0"]
+    }
+  }
+}
+```
+
+Start with `whoami` for local status. When you deliberately authorize an account
+read, try *"Read my own profile once and report its returned status and any partial
+metadata, then close the session. Do not retry or write."* Stop at a checkpoint.
+Current provider availability is uncertain; preserve empty, partial and error
+statuses. First-use results across Claude Desktop, Cursor and VS Code have not yet
+been measured.
+
+### Claude Code plugin
+
+Claude Code users can skip step 3 and install the version-pinned plugin from this
+repository. From any terminal:
+
+```bash
+claude plugin marketplace add devag7/linkedin-mcp
+claude plugin install linkedin-mcp-source@devag7-linkedin-tools
+```
+
+Inside an interactive `claude` session the equivalents are
+`/plugin marketplace add devag7/linkedin-mcp` and
+`/plugin install linkedin-mcp-source@devag7-linkedin-tools`. Start a new Claude
+Code session afterwards. The plugin launches `linkedin-mcp-tools@4.4.0` through
+`npx` with writes disabled; account reads still need the one-time login
+(`npx -y linkedin-mcp-tools@4.4.0 --login`). Pick one installation: do not also
+add the JSON entry above or the MCPB. This is a community catalog, not an
+Anthropic directory listing. Review, removal and limits:
+[packaging/claude-source-plugin](../packaging/claude-source-plugin/README.md).
+
+<details>
+<summary><b>From source / contributing</b></summary>
+
+```bash
+git clone https://github.com/devag7/linkedin-mcp.git
+cd linkedin-mcp
+pnpm install
+pnpm run setup:browser     # installs the Chrome patchright drives
+pnpm run login             # manual account login; only with your deliberate consent
+pnpm run spike             # live own-profile request; requires separate authorization
+pnpm run build             # produces dist/
+node dist/index.js --doctor # local setup checks; no browser or network
+npm run verify:package     # install/test the packed artifact offline against LinkedIn
+```
+
+MCP config: `"command": "node", "args": ["/absolute/path/to/dist/index.js"]`.
+</details>
+
+### Diagnose this source checkout
+
+```bash
+pnpm run build
+node dist/index.js --doctor
+```
+
+The report shows package/Chrome availability, profile accessibility and ownership,
+safety-state validity, selected transport and next steps. It omits cookies, tokens,
+profile content and private paths. It does not open Chrome or contact LinkedIn.
+
+After you have logged in and stopped other processes using the profile, explicitly
+select a live identity read with `node dist/index.js --doctor --live`. The probe
+has a 30-second deadline followed by browser cleanup; a deadline does not prove
+that an already-started read was cancelled. No write is part of diagnosis.
+
+`whoami` reports `sessionState: "not_checked"` and `loggedIn: null` on a cold
+runtime. `health_check` deliberately opens the saved session and performs a live
+API check. A saved profile or cookie alone is not reported as a healthy API.
+
+Headful login needs a local display. The normal server defaults to headless Chrome.
+Remote browser/profile deployment and profile copying are not verified here.
