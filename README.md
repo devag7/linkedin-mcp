@@ -293,6 +293,21 @@ Browser profile ownership and account budget transactions are shared across loca
 processes. A second owner is refused before Chrome opens. These controls do not
 establish account safety. See [SECURITY.md](SECURITY.md).
 
+### Docker (experimental)
+
+The [Dockerfile](Dockerfile) starts the server under [tini](https://github.com/krallin/tini) as PID 1, so Chrome
+child processes are reaped rather than left as zombies. It speaks **stdio**, which is how an MCP client uses it:
+
+```bash
+docker build -t linkedin-mcp .
+docker run -i --rm linkedin-mcp --doctor
+```
+
+Limits, stated plainly: the tini change has not been built or run (no CI job builds this image), and signing in inside a
+container (a headful Chrome needs a display) and copying a profile into one are unverified. There is no published
+image. HTTP mode inside a container is not usable: it binds to `127.0.0.1` inside the container and rejects other
+hosts, so a published port cannot reach it, and this project does not loosen that.
+
 ---
 
 ## 🛡️ Account safety
