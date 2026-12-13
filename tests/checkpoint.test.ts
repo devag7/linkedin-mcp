@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Page } from 'patchright';
 import type { BrowserEngine } from '../src/browser/engine.js';
 import { BrowserSafety } from '../src/browser/safety.js';
+import { scrapePeopleSearch } from '../src/browser/dom.js';
 import { VoyagerClient } from '../src/browser/voyager.js';
 import { verifyLoginAndReset } from '../src/browser/recovery.js';
 import { CircuitBreaker } from '../src/safety/circuit-breaker.js';
@@ -134,4 +135,85 @@ it('reports a local read deadline separately from auth failure or checkpoint', a
   const f = fixture(raw({ status: 0, ok: false, type: 'timeout', body: '', timedOut: true }));
   await expect(f.voyager.voyagerGet('/fixture')).rejects.toMatchObject({ code: 'TIMEOUT' });
   expect(f.breaker.isGlobalOpen()).toBe(false);
+});
+
+const domPage = (title: string, url = 'https://www.linkedin.com/search/results/people/') =>
+  ({ url: () => url, evaluate: vi.fn(async () => title) }) as unknown as Page & {
+    evaluate: ReturnType<typeof vi.fn>;
+  };
+
+it.each(['Just a moment...', 'Attention Required! | Cloudflare'])(
+  'treats a Cloudflare interstitial page (%s) as a hard stop, not an empty page',
+  async (title) => {
+    const f = fixture();
+    const page = domPage(title);
+    await expect(new BrowserSafety(f.breaker).inspectPage(page, 200)).rejects.toMatchObject({
+      code: 'CHECKPOINT_REQUIRED',
+    });
+    expect(f.breaker.isGlobalOpen()).toBe(true);
+  },
+);
+
+it('lets an ordinary results page through', async () => {
+  const f = fixture();
+  await expect(
+    new BrowserSafety(f.breaker).inspectPage(domPage('People | Search | LinkedIn'), 200),
+  ).resolves.toBeUndefined();
+  expect(f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it.each([
+  [429, 'RATE_LIMITED'],
+  [401, 'AUTH_REQUIRED'],
+  [403, 'AUTH_REQUIRED'],
+  [404, 'NOT_FOUND'],
+  [500, 'HTTP_ERROR'],
+  [503, 'HTTP_ERROR'],
+])('names a page that answered HTTP %i as %s', async (status, code) => {
+  const f = fixture();
+  await expect(
+    new BrowserSafety(f.breaker).inspectPage(domPage('LinkedIn'), status),
+  ).rejects.toMatchObject({ code });
+  expect(f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it('never returns an empty people search from a challenge page', async () => {
+  const f = fixture();
+  const safety = new BrowserSafety(f.breaker);
+  const page = {
+    ...domPage('Just a moment...'),
+    goto: vi.fn(async () => ({ status: () => 200 })),
+    waitForSelector: vi.fn(async () => {
+      throw new Error('timeout');
+    }),
+    waitForTimeout: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+  };
+  const engine = {
+    newPage: async () => page,
+    assertPageSafe: (p: Page, status?: number) => safety.inspectPage(p, status),
+  } as unknown as BrowserEngine;
+  await expect(scrapePeopleSearch(engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+    code: 'CHECKPOINT_REQUIRED',
+  });
+  expect(page.close).toHaveBeenCalled();
+  // Only the bounded title probe ran; no extraction script touched the page.
+  expect(page.evaluate).toHaveBeenCalledTimes(1);
+});
+
+it('names an error status on a DOM page instead of returning an empty list', async () => {
+  const f = fixture();
+  const safety = new BrowserSafety(f.breaker);
+  const page = {
+    ...domPage('LinkedIn'),
+    goto: vi.fn(async () => ({ status: () => 429 })),
+    close: vi.fn(async () => undefined),
+  };
+  const engine = {
+    newPage: async () => page,
+    assertPageSafe: (p: Page, status?: number) => safety.inspectPage(p, status),
+  } as unknown as BrowserEngine;
+  await expect(scrapePeopleSearch(engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+    code: 'RATE_LIMITED',
+  });
 });

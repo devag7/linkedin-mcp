@@ -1,5 +1,6 @@
 import type { Page } from 'patchright';
 import { CircuitBreaker, type CircuitSignal } from '../safety/circuit-breaker.js';
+import { VoyagerError } from './voyager.js';
 
 export const CHECKPOINT_MESSAGE =
   'LinkedIn checkpoint or challenge detected. Stop automation, resolve it manually with --login, then restart the server.';
@@ -21,17 +22,41 @@ export function isLoginUrl(url: string): boolean {
   }
 }
 
+/** Cloudflare's interstitial titles. They carry no LinkedIn-specific marker, so the title is the tell. */
+const CLOUDFLARE_TITLE = /^\s*(?:just a moment|attention required)/i;
+
 /** Local inspection only. Return a bounded title/challenge-element sample, never the feed. */
 export async function pageSignal(page: Page, status?: number): Promise<CircuitSignal> {
   const finalUrl = page.url();
-  const bodySample = await page.evaluate(() => {
+  const sample = await page.evaluate(() => {
     const title = document.title.slice(0, 512);
     const challenge = document.querySelector(
-      'form[action*="/checkpoint/challenge"], iframe[src*="captcha"], input[name="captcha"]',
+      'form[action*="/checkpoint/challenge"], iframe[src*="captcha"], input[name="captcha"], iframe[src*="challenges.cloudflare.com"], #challenge-form, .cf-turnstile',
     );
     return challenge ? `${title} captcha` : title;
   });
+  // A Cloudflare interstitial is a hard stop like any other challenge page.
+  const bodySample = CLOUDFLARE_TITLE.test(sample) ? `${sample} security verification` : sample;
   return { status, finalUrl, bodySample };
+}
+
+/**
+ * A page that answered with an error status holds no results. Name the state
+ * instead of letting a DOM scraper return an empty list as success.
+ */
+function assertPageStatus(status: number | undefined): void {
+  if (status === undefined || status < 400) return;
+  if (status === 429)
+    throw new VoyagerError('RATE_LIMITED', 'Rate limited by LinkedIn for a page read.', status);
+  if (status === 401 || status === 403)
+    throw new VoyagerError(
+      'AUTH_REQUIRED',
+      `LinkedIn rejected the page request (${status}). Session may have expired; run --login.`,
+      status,
+    );
+  if (status === 404) throw new VoyagerError('NOT_FOUND', 'LinkedIn page not found.', status);
+  if (status >= 500)
+    throw new VoyagerError('HTTP_ERROR', `LinkedIn page error (${status}).`, status);
 }
 
 /** Shared by engine, Voyager, and DOM paths; trips before any fallback can swallow an error. */
@@ -72,6 +97,7 @@ export class BrowserSafety {
     if (isLoginUrl(signal.finalUrl ?? '')) {
       throw new BrowserSafetyError('AUTH_REQUIRED', 'LinkedIn login has expired. Run --login.');
     }
+    assertPageStatus(status);
   }
 
   inspectResponse(raw: { status: number; url: string; body: string }): void {
