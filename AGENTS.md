@@ -6,8 +6,8 @@ Guidance for AI agents using or contributing to **LinkedIn MCP**
 ## What this is
 
 An MCP server exposing LinkedIn to any MCP client (Claude, Cursor, …) as
-structured JSON. It drives a real stealth Chrome to pass Cloudflare, then calls
-LinkedIn's Voyager API from inside the authenticated page. Published 4.4.0 has
+structured JSON. It drives your own logged-in Chrome session (through
+Patchright), then calls LinkedIn's Voyager API from inside the authenticated page. Published 4.4.0 has
 24 tools, including two offline job-seeker tools introduced in 4.1.0.
 The earlier 4.0.0 had 22; publication is tracked in the version's release evidence.
 
