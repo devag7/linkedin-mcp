@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Page } from 'patchright';
 import type { BrowserEngine } from '../src/browser/engine.js';
 import { BrowserSafety } from '../src/browser/safety.js';
+import { scrapePeopleSearch } from '../src/browser/dom.js';
 import { VoyagerClient } from '../src/browser/voyager.js';
 import { verifyLoginAndReset } from '../src/browser/recovery.js';
 import { CircuitBreaker } from '../src/safety/circuit-breaker.js';
@@ -134,4 +135,87 @@ it('reports a local read deadline separately from auth failure or checkpoint', a
   const f = fixture(raw({ status: 0, ok: false, type: 'timeout', body: '', timedOut: true }));
   await expect(f.voyager.voyagerGet('/fixture')).rejects.toMatchObject({ code: 'TIMEOUT' });
   expect(f.breaker.isGlobalOpen()).toBe(false);
+});
+
+// --- DOM reads: barrier pages are named, never an empty success -------------
+const row = {
+  name: 'Fixture Person',
+  publicIdentifier: 'fixture',
+  profileUrl: 'https://x/in/fixture',
+};
+/** A fake page whose evaluate() answers each call in turn: titles first, then extraction. */
+function domFixture(opts: { titles: string[]; status: number; rows?: unknown[] }) {
+  const f = fixture();
+  const safety = new BrowserSafety(f.breaker);
+  const answers: unknown[] = [...opts.titles, opts.rows ?? []];
+  const page = {
+    url: () => 'https://www.linkedin.com/search/results/people/',
+    evaluate: vi.fn(async () => answers.shift()),
+    goto: vi.fn(async () => ({ status: () => opts.status })),
+    waitForSelector: vi.fn(async () => undefined),
+    waitForTimeout: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+  };
+  const engine = {
+    newPage: async () => page,
+    assertPageSafe: (p: Page, status?: number, settled?: boolean) =>
+      safety.inspectPage(p, status, settled),
+  } as unknown as BrowserEngine;
+  return { f, page, engine };
+}
+
+it('does not judge a Cloudflare interstitial at the first check; it may still be clearing', async () => {
+  const f = fixture();
+  const page = { url: () => 'https://www.linkedin.com/', evaluate: async () => 'Just a moment...' };
+  await expect(
+    new BrowserSafety(f.breaker).inspectPage(page as unknown as Page, 200),
+  ).resolves.toBeUndefined();
+  expect(f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it.each(['Just a moment...', 'Attention Required! | Cloudflare'])(
+  'stops on a Cloudflare interstitial (%s) that is still showing after the wait',
+  async (title) => {
+    const t = domFixture({ titles: [title, title], status: 200 });
+    await expect(scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+      code: 'CHECKPOINT_REQUIRED',
+    });
+    expect(t.f.breaker.isGlobalOpen()).toBe(true);
+    expect(t.page.close).toHaveBeenCalled();
+    // Only the two bounded title probes ran; the extraction script never did.
+    expect(t.page.evaluate).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('returns rows when a challenge clears during the wait', async () => {
+  const t = domFixture({
+    titles: ['Just a moment...', 'People | LinkedIn'],
+    status: 200,
+    rows: [row],
+  });
+  expect(await scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).toEqual([row]);
+  expect(t.f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it.each([
+  [429, 'RATE_LIMITED'],
+  [403, 'AUTH_REQUIRED'],
+  [404, 'NOT_FOUND'],
+  [503, 'HTTP_ERROR'],
+])('names an empty page that answered HTTP %i as %s', async (status, code) => {
+  const t = domFixture({ titles: ['LinkedIn', 'LinkedIn'], status });
+  await expect(scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).rejects.toMatchObject({
+    code,
+  });
+  expect(t.f.breaker.isGlobalOpen()).toBe(false);
+});
+
+it('keeps rows from a page whose first response was an error status', async () => {
+  const t = domFixture({ titles: ['People', 'People'], status: 403, rows: [row] });
+  expect(await scrapePeopleSearch(t.engine, 'recruiter', 5, logger)).toEqual([row]);
+});
+
+it('still returns an empty list for a normal page with no results', async () => {
+  const t = domFixture({ titles: ['People', 'People'], status: 200 });
+  expect(await scrapePeopleSearch(t.engine, 'zzzz', 5, logger)).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import type { Page } from 'patchright';
 import { CircuitBreaker, type CircuitSignal } from '../safety/circuit-breaker.js';
+import { VoyagerError } from './voyager.js';
 
 export const CHECKPOINT_MESSAGE =
   'LinkedIn checkpoint or challenge detected. Stop automation, resolve it manually with --login, then restart the server.';
@@ -34,6 +35,28 @@ export async function pageSignal(page: Page, status?: number): Promise<CircuitSi
   return { status, finalUrl, bodySample };
 }
 
+/** Cloudflare's interstitial titles. They carry no LinkedIn-specific marker, so the title is the tell. */
+const CLOUDFLARE_TITLE = /^\s*(?:just a moment|attention required)/i;
+
+/**
+ * A page that answered with an error status and yielded no rows holds no results.
+ * Name the state instead of letting a DOM scraper return an empty list as success.
+ */
+export function assertEmptyPageStatus(status: number | undefined, rows: number): void {
+  if (rows > 0 || status === undefined || status < 400) return;
+  if (status === 429)
+    throw new VoyagerError('RATE_LIMITED', 'Rate limited by LinkedIn for a page read.', status);
+  if (status === 401 || status === 403)
+    throw new VoyagerError(
+      'AUTH_REQUIRED',
+      `LinkedIn rejected the page request (${status}). Session may have expired; run --login.`,
+      status,
+    );
+  if (status === 404) throw new VoyagerError('NOT_FOUND', 'LinkedIn page not found.', status);
+  if (status >= 500)
+    throw new VoyagerError('HTTP_ERROR', `LinkedIn page error (${status}).`, status);
+}
+
 /** Shared by engine, Voyager, and DOM paths; trips before any fallback can swallow an error. */
 export class BrowserSafety {
   constructor(readonly breaker: CircuitBreaker) {}
@@ -62,12 +85,20 @@ export class BrowserSafety {
     }
   }
 
-  async inspectPage(page: Page, status?: number): Promise<void> {
+  /**
+   * `settled` is true only for a DOM read's second check, after its wait for
+   * content. A Cloudflare interstitial that is still showing by then did not
+   * clear itself; at the first check it may still be clearing, so it is not
+   * judged there.
+   */
+  async inspectPage(page: Page, status?: number, settled = false): Promise<void> {
     this.assertAllowed();
     // A challenge navigation can destroy the JS context. Act on URL/status
     // before attempting DOM inspection, so a failed evaluate cannot hide it.
     this.observe({ status, finalUrl: page.url() });
     const signal = await pageSignal(page, status);
+    if (settled && CLOUDFLARE_TITLE.test(signal.bodySample ?? ''))
+      signal.bodySample = `${signal.bodySample} security verification`;
     this.observe(signal);
     if (isLoginUrl(signal.finalUrl ?? '')) {
       throw new BrowserSafetyError('AUTH_REQUIRED', 'LinkedIn login has expired. Run --login.');
