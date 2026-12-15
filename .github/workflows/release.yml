@@ -250,6 +250,7 @@ jobs:
           ref: ${{ needs.release.outputs.source_sha }}
           fetch-depth: 0
       - name: Setup pnpm
+        if: env.RELEASE_DRY_RUN == 'false'
         uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         if: env.RELEASE_DRY_RUN == 'false'

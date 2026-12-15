@@ -1,5 +1,26 @@
 # Changelog
 
+## [4.5.0] — Inbox summary search, honest page errors, Docker under tini
+
+- `get_inbox` accepts an optional `keywords` filter over provider titles and
+  participant names and headlines in one bounded window. Results stay marked
+  partial; message bodies are not searched. Without `keywords` the output is
+  unchanged.
+- A Cloudflare interstitial on a page-driven tool (`search_people`,
+  `search_companies`, `get_company`, `get_company_posts`,
+  `get_company_employees`) now stops with `CHECKPOINT_REQUIRED`, and an error
+  status on those pages returns `RATE_LIMITED`, `AUTH_REQUIRED`, `NOT_FOUND` or
+  `HTTP_ERROR` instead of an empty list reported as success.
+- After a successful `--login` the CLI offers, once and only on a terminal, to
+  star the repository with your own `gh` login. Opt out with
+  `LINKEDIN_MCP_NO_STAR_PROMPT=1`.
+- The experimental Docker recipe runs under tini so Chrome child processes are
+  reaped, and CI now builds the image and checks it answers an MCP initialize.
+  Logging in from inside the container has not been tested.
+- README rewritten: pitch and one-line installs first, comparison table, release
+  paperwork moved to `docs/`.
+- Tool count stays 24; no LinkedIn route, write policy or safety limit changed.
+
 ## [4.4.1] — Clearer tool descriptions
 
 Rewrites the `get_company`, `get_feed` and `get_notifications` descriptions to
