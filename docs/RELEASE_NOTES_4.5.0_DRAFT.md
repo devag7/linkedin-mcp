@@ -1,4 +1,8 @@
-# 4.5.0 release notes (DRAFT, not released)
+# 4.5.0 release notes
+
+Released 15 Dec 2026 (see CHANGELOG 4.5.0). The draft text below is kept as it was written.
+
+## Draft (14 Dec 2026)
 
 Status: draft prepared 14 Dec 2026 for the owner. **No version was bumped.** The
 Release workflow publishes on a version-bumped push to `main`, so the bump
