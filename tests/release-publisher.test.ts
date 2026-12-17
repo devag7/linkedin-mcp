@@ -103,7 +103,11 @@ describe('isolated release publisher bundle repair', () => {
   });
   it('requires every replaced module to resolve satisfying dependencies inside the bundle', () => {
     const { root, writePackage } = fixture();
-    fs.cpSync(path.join(__dirname, '../node_modules/semver'), path.join(root, 'node_modules/npm/node_modules/semver'), { recursive: true });
+    // semver is itself a patched bundle module: put the real package in as the replacement, so the bundle
+    // ends up with a working semver for the range checks.
+    const semverSource = path.join(root, 'node_modules/semver');
+    fs.rmSync(semverSource, { recursive: true });
+    fs.cpSync(fs.realpathSync(path.join(__dirname, '../node_modules/semver')), semverSource, { recursive: true });
     patchPublisherBundles(root);
     expect(() => verifyBundleDependencies(root)).toThrow('needs bundled');
     const satisfy: Record<string, string> = {

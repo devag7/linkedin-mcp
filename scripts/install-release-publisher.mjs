@@ -15,6 +15,7 @@ export const bundlePatches = {
   'ip-address': ['10.7.2', '10.7.5'],
   minimatch: ['10.2.5', '11.0.10'],
   'path-scurry': ['2.0.2', '3.0.0'],
+  semver: ['7.8.5', '7.8.6'],
   undici: ['6.29.0', '6.29.1'],
 };
 // Major replacements whose declared dependencies legitimately differ from the
