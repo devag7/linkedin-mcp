@@ -15,7 +15,7 @@
 
 **24 tools** · profiles, jobs, companies, feed, inbox · local, no hosted service · writes off by default
 
-⭐ If LinkedIn MCP saves you time, [star the repo](https://github.com/devag7/linkedin-mcp) so others can find it, and [follow @devag7](https://github.com/devag7) for new tools.
+⭐ If LinkedIn MCP saves you time, [star the repo](https://github.com/devag7/linkedin-mcp) so others can find it, [follow @devag7](https://github.com/devag7) for new tools, and [sponsor its upkeep](https://github.com/sponsors/devag7) if your team relies on it.
 After a successful `--login` the CLI mentions this once in your terminal and can star it with your own `gh` login if you type `y`. It never appears in MCP server mode or CI; set `LINKEDIN_MCP_NO_STAR_PROMPT=1` to turn it off.
 
 </div>
