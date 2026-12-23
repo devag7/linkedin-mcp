@@ -26,9 +26,14 @@ import { registerTool } from './register.js';
 import { confirmField, review } from './write.js';
 import { CAPABILITIES, type ToolName, type CapabilityPolicy } from './capabilities.js';
 
-/** Bridge the DOM outcome onto the write-result shape the guard journals. */
-function toRaw(
+/**
+ * Bridge the DOM outcome onto the write-result shape the guard journals.
+ * Exported so the uncertain-vs-verified classification can be unit-tested
+ * without a browser.
+ */
+export function toRaw(
   outcome: {
+    saveAttempted: boolean;
     saved: boolean;
     verified: boolean;
     httpStatus: number;
@@ -43,10 +48,12 @@ function toRaw(
       ? outcome.saved
       : outcome.httpStatus >= 200 && outcome.httpStatus < 300;
   const okNow = httpOk && outcome.saved && outcome.verified;
-  // A save that went through but could not be read back may or may not have
-  // landed. classifyWrite maps this marker to `unknown` (inspect the profile),
-  // never `failed` (which would invite a retry that might edit twice).
-  const uncertain = outcome.saved && !outcome.verified;
+  // Anything after the Save click that is not verified may or may not have
+  // landed: the editor may have stayed open, a banner may have shown, or the
+  // re-read may have failed, even with a 200 response. classifyWrite maps this
+  // marker to `unknown` (inspect the profile), never `failed` (which would
+  // invite a retry that might edit twice).
+  const uncertain = outcome.saveAttempted && !outcome.verified;
   const json = {
     value: urn,
     field: 'profile',

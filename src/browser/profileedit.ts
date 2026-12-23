@@ -39,10 +39,12 @@ export type EditableProfileField = 'headline' | 'about';
 
 export interface ProfileEditOutcome {
   field: EditableProfileField;
-  /** Text that was in the field before the edit (truncated). */
+  /** Full text that was in the field before the edit (so it can be restored). */
   previous: string;
   /** Text that was written (truncated). */
   next: string;
+  /** True once the Save button was clicked: the irreversible dispatch happened. */
+  saveAttempted: boolean;
   /** True when the editor reported a save (modal closed, no error banner). */
   saved: boolean;
   /** True when a re-read of the field confirmed the new value landed. */
@@ -102,10 +104,36 @@ async function clickFirst(page: Page, selectors: string[]): Promise<boolean> {
   return false;
 }
 
-/** Click the Save button in the open editor modal. */
+/**
+ * Click the Save button INSIDE the open editor dialog.
+ *
+ * Scoped to the dialog on purpose: a page-level button whose text happens to
+ * be "Save" (a feed composer, a cookie banner, …) must never be the control
+ * that submits the profile edit.
+ */
 async function clickSave(page: Page): Promise<boolean> {
   return page.evaluate(() => {
-    const buttons = Array.from(document.querySelectorAll('button'));
+    const isVisible = (el: Element): boolean => {
+      if (!el.getClientRects().length) return false;
+      const style = window.getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const dialogs = Array.from(
+      document.querySelectorAll('[role="dialog"], .artdeco-modal, [data-test-modal]'),
+    ).filter(isVisible);
+    // Same choice as the field lookup: the topmost dialog that actually holds
+    // an editable surface is the editor; a stray banner above it is ignored.
+    let dialog: Element | undefined;
+    for (let i = dialogs.length - 1; i >= 0; i -= 1) {
+      const candidate = dialogs[i] as Element;
+      if (candidate.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
+        dialog = candidate;
+        break;
+      }
+    }
+    dialog ??= dialogs[dialogs.length - 1];
+    if (!dialog) return false;
+    const buttons = Array.from(dialog.querySelectorAll('button'));
     const save = buttons.find((b) => {
       if (b.hasAttribute('disabled')) return false;
       const t = (b.textContent || '').trim();
@@ -118,10 +146,27 @@ async function clickSave(page: Page): Promise<boolean> {
   });
 }
 
-/** True when the page shows the SDUI error banner. */
+/** True when the open editor (or, failing that, the page) shows the SDUI error banner. */
 async function hasSaveError(page: Page): Promise<string | undefined> {
   return page.evaluate(() => {
-    const text = document.body.innerText || '';
+    const isVisible = (el: Element): boolean => {
+      if (!el.getClientRects().length) return false;
+      const style = window.getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const dialogs = Array.from(
+      document.querySelectorAll('[role="dialog"], .artdeco-modal, [data-test-modal]'),
+    ).filter(isVisible);
+    let editor: Element | undefined;
+    for (let i = dialogs.length - 1; i >= 0; i -= 1) {
+      const candidate = dialogs[i] as Element;
+      if (candidate.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
+        editor = candidate;
+        break;
+      }
+    }
+    const root = editor ?? dialogs[dialogs.length - 1] ?? document.body;
+    const text = (root as HTMLElement).innerText || root.textContent || '';
     if (/Something went wrong/i.test(text)) return 'Something went wrong';
     if (/couldn'?t save|unable to save/i.test(text)) return 'unable to save';
     return undefined;
@@ -239,18 +284,21 @@ interface FieldProbe {
  * new text into it. Runs as ONE in-page evaluation so the element handle
  * never has to cross the bridge.
  *
- * `preferred` is an ordered list of selectors; the first match wins. When none
- * match, the largest editable surface inside the open dialog is used — LinkedIn
- * ships the About editor as a contenteditable and the headline editor as a
- * textarea, and both have moved between renders.
+ * `preferred` is an ordered list of selectors that each identify the INTENDED
+ * field (by id/name/aria-label hint). The lookup is confined to the open editor
+ * dialog and there is no "largest editable" fallback: if the intended field is
+ * not found, the probe fails and nothing is typed. Writing into whatever
+ * editable happens to be biggest is how a save lands in the wrong field while
+ * the re-read verifies it through the same wrong selector.
  */
 async function writeField(
   page: Page,
+  field: EditableProfileField,
   preferred: string[],
   value: string,
 ): Promise<FieldProbe> {
   return page.evaluate(
-    ({ preferred: pref, value: val, mark }) => {
+    ({ fieldName, preferred: pref, value: val, mark }) => {
       const isTextControl = (el: Element): el is HTMLTextAreaElement | HTMLInputElement =>
         el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
 
@@ -265,29 +313,45 @@ async function writeField(
         return style.visibility !== 'hidden' && style.display !== 'none';
       };
 
-      const visibleEditables = (): HTMLElement[] =>
-        Array.from(
-          document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]'),
-        ).filter((e) => isVisible(e)) as HTMLElement[];
+      // The editor is the topmost visible dialog that contains an editable
+      // surface. Nothing outside it is ever considered.
+      const dialogs = Array.from(
+        document.querySelectorAll('[role="dialog"], .artdeco-modal, [data-test-modal]'),
+      ).filter(isVisible);
+      let dialog: Element | null = null;
+      for (let i = dialogs.length - 1; i >= 0; i -= 1) {
+        const candidate = dialogs[i] as Element;
+        if (candidate.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
+          dialog = candidate;
+          break;
+        }
+      }
+      if (!dialog) {
+        return {
+          found: false,
+          before: '',
+          after: '',
+          tag: '',
+          reason: 'no open editor dialog found',
+        };
+      }
 
       let el: HTMLElement | null = null;
       for (const sel of pref) {
-        const candidate = document.querySelector(sel) as HTMLElement | null;
+        const candidate = dialog.querySelector(sel) as HTMLElement | null;
         if (candidate && isVisible(candidate)) {
           el = candidate;
           break;
         }
       }
       if (!el) {
-        const candidates = visibleEditables();
-        if (!candidates.length) {
-          return { found: false, before: '', after: '', tag: '', reason: 'no editable element found' };
-        }
-        candidates.sort((a, b) => readText(b).length - readText(a).length);
-        el = candidates[0] ?? null;
-      }
-      if (!el) {
-        return { found: false, before: '', after: '', tag: '', reason: 'no editable element found' };
+        return {
+          found: false,
+          before: '',
+          after: '',
+          tag: '',
+          reason: `no ${fieldName} field inside the editor dialog`,
+        };
       }
 
       const before = readText(el);
@@ -324,53 +388,81 @@ async function writeField(
       el.setAttribute(mark, '1');
       return { found: true, before, after: readText(el), tag: el.tagName };
     },
-    { preferred, value, mark: MARK },
+    { fieldName: field, preferred, value, mark: MARK },
   );
 }
 
-/** Read the current text of the field without changing it. */
-async function readField(page: Page, preferred: string[]): Promise<string> {
-  const probe = await page.evaluate(
-    ({ preferred: pref }) => {
+/**
+ * Read the current text of the INTENDED field from the open editor dialog
+ * without changing anything. Never falls back to a guessed element: the
+ * verification step must fail closed exactly like the write step does.
+ */
+async function readField(
+  page: Page,
+  field: EditableProfileField,
+  preferred: string[],
+): Promise<{ found: boolean; text: string }> {
+  return page.evaluate(
+    ({ fieldName, preferred: pref }) => {
       const isTextControl = (el: Element): el is HTMLTextAreaElement | HTMLInputElement =>
         el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
       const readText = (el: Element): string =>
         isTextControl(el)
           ? el.value
           : ((el as HTMLElement).innerText || el.textContent || '');
-      for (const sel of pref) {
-        const el = document.querySelector(sel) as HTMLElement | null;
-        if (el) return readText(el);
-      }
       const isVisible = (el: Element): boolean => {
         if (!el.getClientRects().length) return false;
         const style = window.getComputedStyle(el);
         return style.visibility !== 'hidden' && style.display !== 'none';
       };
-      const candidates = Array.from(
-        document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]'),
-      ).filter((e) => isVisible(e)) as HTMLElement[];
-      candidates.sort((a, b) => readText(b).length - readText(a).length);
-      return candidates.length ? readText(candidates[0] as HTMLElement) : '';
+      const dialogs = Array.from(
+        document.querySelectorAll('[role="dialog"], .artdeco-modal, [data-test-modal]'),
+      ).filter(isVisible);
+      let dialog: Element | null = null;
+      for (let i = dialogs.length - 1; i >= 0; i -= 1) {
+        const candidate = dialogs[i] as Element;
+        if (candidate.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
+          dialog = candidate;
+          break;
+        }
+      }
+      if (!dialog) return { found: false, text: '', reason: 'no open editor dialog found' };
+      for (const sel of pref) {
+        const el = dialog.querySelector(sel) as HTMLElement | null;
+        if (el && isVisible(el)) return { found: true, text: readText(el) };
+      }
+      return { found: false, text: '', reason: `no ${fieldName} field inside the editor dialog` };
     },
-    { preferred },
-  );
-  return probe;
+    { fieldName: field, preferred },
+  ) as Promise<{ found: boolean; text: string; reason?: string }>;
 }
 
-const HEADLINE_FIELD: readonly [string, ...string[]] = [
-  'textarea[id*="headline" i]',
-  '[role="textbox"][contenteditable="true"]',
-  '.ProseMirror[contenteditable="true"]',
-  '[contenteditable="true"]',
-];
-const ABOUT_FIELD: readonly [string, ...string[]] = [
-  'textarea[id*="about" i]',
-  'textarea[data-id*="about" i]',
-  '[role="textbox"][contenteditable="true"]',
-  '.ProseMirror[contenteditable="true"]',
-  '[contenteditable="true"]',
-];
+/**
+ * Field-specific selectors. Every entry names the field it targets (through
+ * id/name/aria-label), so a match can only be the intended surface. There is
+ * deliberately no generic `[contenteditable="true"]` fallback: the editor
+ * dialog holds several editable fields and matching the wrong one would make
+ * the write AND its verification agree on the wrong element.
+ */
+const FIELD_SELECTORS: Record<EditableProfileField, readonly string[]> = {
+  headline: [
+    'textarea[id*="headline" i]',
+    'textarea[name*="headline" i]',
+    'textarea[aria-label*="headline" i]',
+    '[contenteditable="true"][id*="headline" i]',
+    '[contenteditable="true"][aria-label*="headline" i]',
+    '[role="textbox"][aria-label*="headline" i]',
+  ],
+  about: [
+    'textarea[id*="about" i]',
+    'textarea[data-id*="about" i]',
+    'textarea[name*="about" i]',
+    'textarea[aria-label*="about" i]',
+    '[contenteditable="true"][id*="about" i]',
+    '[contenteditable="true"][aria-label*="about" i]',
+    '[role="textbox"][aria-label*="about" i]',
+  ],
+};
 
 /**
  * Write one profile field through the live editor and verify the result.
@@ -393,6 +485,7 @@ export async function updateProfileField(
     field,
     previous: '',
     next: clip(trimmed),
+    saveAttempted: false,
     saved: false,
     verified: false,
     httpStatus: 0,
@@ -417,13 +510,15 @@ export async function updateProfileField(
       return outcome;
     }
 
-    const preferred = field === 'headline' ? HEADLINE_FIELD : ABOUT_FIELD;
-    const probe = await writeField(page, [...preferred], trimmed);
+    const preferred = [...FIELD_SELECTORS[field]];
+    const probe = await writeField(page, field, preferred, trimmed);
     if (!probe.found) {
-      outcome.detail = `Found the ${field} editor but no writable field inside it (${probe.reason ?? 'unknown'}).`;
+      outcome.detail = `Could not write the ${field} field (${probe.reason ?? 'unknown'}).`;
       return outcome;
     }
-    outcome.previous = clip(probe.before);
+    // Never truncated: the caller needs the whole old value to restore a long
+    // About section after an edit.
+    outcome.previous = probe.before;
     await page.waitForTimeout(500);
 
     // The Save click is the irreversible point — signal the transaction guard
@@ -434,6 +529,7 @@ export async function updateProfileField(
       outcome.detail = `No enabled Save button in the ${field} editor.`;
       return outcome;
     }
+    outcome.saveAttempted = true;
     // LinkedIn's own save request — capture its HTTP status so the caller can
     // report what the server actually said, not just what the DOM looked like.
     const saveResponse = await page
@@ -465,7 +561,7 @@ export async function updateProfileField(
     const reopened =
       field === 'headline' ? await openIntroEditor(page) : await openAboutEditor(page);
     if (reopened) {
-      const after = await readField(page, [...preferred]);
+      const after = await readField(page, field, preferred);
       // Compare with whitespace and smart typography normalized: a rich editor
       // renders paragraph breaks as separate blocks whose textContent
       // concatenates without a separator, and TipTap rewrites straight quotes
@@ -477,9 +573,11 @@ export async function updateProfileField(
           .replace(/[\u201C\u201D]/g, '"')
           .replace(/\s+/g, ' ')
           .trim();
-      outcome.verified = norm(after) === norm(trimmed);
+      outcome.verified = after.found && norm(after.text) === norm(trimmed);
       if (!outcome.verified) {
-        outcome.detail = `Saved, but the field reads back as "${clip(after)}".`;
+        outcome.detail = after.found
+          ? `Saved, but the field reads back as "${clip(after.text)}".`
+          : `Saved, but the ${field} field could not be found for verification.`;
       }
       await closeModal(page);
     } else {
