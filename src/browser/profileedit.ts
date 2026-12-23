@@ -68,11 +68,16 @@ function clip(s: string, n = TRUNC): string {
  *
  * The fix has to be installed as a STRING expression: `page.addInitScript` is
  * a no-op in this Patchright build (verified), but a string-form
- * `page.evaluate` is passed through to the page verbatim. A compiled (tsc)
- * build never needs this — it only matters when the server is run from source
- * through tsx — so the install is cheap and harmless.
+ * `page.evaluate` is passed through to the page verbatim. A compiled build
+ * never needs this — it only matters when the server is run from source
+ * through tsx — so it is gated on running from TypeScript source:
+ * `import.meta.url` points at the `.ts` file under tsx and at the built `.js`
+ * otherwise.
  */
+const NEEDS_EVAL_HELPERS = import.meta.url.endsWith('.ts');
+
 async function installEvalHelpers(page: Page): Promise<void> {
+  if (!NEEDS_EVAL_HELPERS) return;
   await page
     .evaluate(
       'globalThis.__name = globalThis.__name || function (f) { return f; };',

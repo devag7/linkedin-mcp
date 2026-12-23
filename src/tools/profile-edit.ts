@@ -43,11 +43,16 @@ function toRaw(
       ? outcome.saved
       : outcome.httpStatus >= 200 && outcome.httpStatus < 300;
   const okNow = httpOk && outcome.saved && outcome.verified;
+  // A save that went through but could not be read back may or may not have
+  // landed. classifyWrite maps this marker to `unknown` (inspect the profile),
+  // never `failed` (which would invite a retry that might edit twice).
+  const uncertain = outcome.saved && !outcome.verified;
   const json = {
     value: urn,
     field: 'profile',
     saved: outcome.saved,
     verified: outcome.verified,
+    ...(uncertain ? { uncertain: true } : {}),
     previous: outcome.previous,
     next: outcome.next,
     ...(outcome.detail ? { detail: outcome.detail } : {}),
@@ -138,7 +143,7 @@ export function registerProfileEditTools(
   registerTool(
     server,
     'update_profile_headline',
-    '[ALPHA, write] Update the HEADLINE on YOUR OWN LinkedIn profile. Opens the real LinkedIn editor in the browser, sets the field, saves it and re-reads it to verify. Gated: requires confirm:true. Returns a structured status.',
+    '[ALPHA, write] Update the HEADLINE on YOUR OWN LinkedIn profile. Opens the real LinkedIn editor in the browser, sets the field, saves it and re-reads it to verify. Gated: call once without confirm to get a local preview, then repeat the call with confirm:true plus the operation_id and preview_token from that preview. Returns a structured status.',
     {
       headline: z
         .string()
@@ -162,7 +167,7 @@ export function registerProfileEditTools(
   registerTool(
     server,
     'update_profile_about',
-    '[ALPHA, write] Update the ABOUT / summary section on YOUR OWN LinkedIn profile. Opens the real LinkedIn editor in the browser, sets the field, saves it and re-reads it to verify. Gated: requires confirm:true. Returns a structured status.',
+    '[ALPHA, write] Update the ABOUT / summary section on YOUR OWN LinkedIn profile. Opens the real LinkedIn editor in the browser, sets the field, saves it and re-reads it to verify. Gated: call once without confirm to get a local preview, then repeat the call with confirm:true plus the operation_id and preview_token from that preview. Returns a structured status.',
     {
       about: z
         .string()
