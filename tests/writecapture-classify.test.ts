@@ -51,6 +51,15 @@ describe('classifyWrite — SDUI reads must pass through', () => {
     ).toBeUndefined();
   });
 
+  it('blocks an SDUI server-request whose verb is unknown (fail closed)', () => {
+    expect(
+      classifyWrite(
+        `${ORIGIN}/flagship-web/rsc-action/actions/server-request?sduiid=com.linkedin.sdui.requests.profile.mysteryNewAction`,
+        'POST',
+      ),
+    ).toBe('sdui');
+  });
+
   it('treats the profile intro save as a mutation', () => {
     expect(
       classifyWrite(

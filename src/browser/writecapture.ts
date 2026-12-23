@@ -64,7 +64,16 @@ function shortPath(url: string): string | undefined {
 const SDUI_MUTATION_VERB =
   /^(save|create|update|delete|remove|add|set|post|send|submit|apply|accept|reject|endorse|follow|unfollow|connect|invite|comment|react|like|share|publish|upload|edit|upsert|insert|modify|patch|destroy|drop|revoke|unpublish|flag|report|join|leave|register|unregister|subscribe|unsubscribe|book|cancel|enable|disable|mark|trigger|reset)/i;
 
-/** SDUI action ids seen that are NOT mutations — surfaced once so we can refine. */
+/**
+ * Verbs that are unambiguously reads, plus action names known to be reads
+ * despite a non-read verb. Everything else is BLOCKED as a mutation: aborting
+ * a read only shows an error banner, but letting a write through performs the
+ * real action while capture is supposed to stop it.
+ */
+const SDUI_READ_VERB = /^(get|fetch|load|read|list|query|search)/i;
+const SDUI_KNOWN_READ_ACTION = /^(profilePolicyNotice)/i;
+
+/** SDUI action ids already reported, so each is surfaced once. */
 const seenSduiActions = new Set<string>();
 
 /**
@@ -95,11 +104,20 @@ export function classifyWrite(url: string, _method: string): 'voyager' | 'sdui' 
     const action = sduiid.slice(sduiid.lastIndexOf('.') + 1);
     if (!action) return undefined;
     if (SDUI_MUTATION_VERB.test(action)) return 'sdui';
+    if (SDUI_READ_VERB.test(action) || SDUI_KNOWN_READ_ACTION.test(action)) {
+      if (!seenSduiActions.has(action)) {
+        seenSduiActions.add(action);
+        process.stderr.write(`\n  (sdui action classified as READ: ${action})\n`);
+      }
+      return undefined;
+    }
+    // Unknown verb: block it like a mutation (fail closed). The request is
+    // captured and aborted, and the action is named so the list can grow.
     if (!seenSduiActions.has(action)) {
       seenSduiActions.add(action);
-      process.stderr.write(`\n  (sdui action classified as READ: ${action})\n`);
+      process.stderr.write(`\n  (sdui action with unknown verb BLOCKED: ${action})\n`);
     }
-    return undefined;
+    return 'sdui';
   }
 
   // ── Voyager: every non-GET is a mutation.
