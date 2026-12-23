@@ -70,9 +70,24 @@ describe('StateLock stale-owner reclamation', () => {
 
     const owner = JSON.parse(readFileSync(join(lockDir, 'owner.json'), 'utf8'));
     expect(owner.pid).toBe(process.pid);
+    expect(existsSync(`${lockDir}.reclaim`)).toBe(false);
 
     lock.release();
     expect(existsSync(lockDir)).toBe(false);
+  });
+
+  it('OPT-IN: refuses to reclaim while another process holds the reclaim guard', () => {
+    process.env.LINKEDIN_RECLAIM_STALE_LOCK = '1';
+    const target = join(dir, 'profile');
+    const lockDir = `${target}.lock`;
+    deadOwner(lockDir);
+    // Simulate a concurrent reclaimer that has already entered the critical
+    // section: the second process must not delete the lock it may create.
+    mkdirSync(`${lockDir}.reclaim`, { recursive: true });
+
+    const lock = new StateLock(target, true);
+    expect(() => lock.acquire()).toThrow(/owned by another process/i);
+    expect(existsSync(lockDir)).toBe(true);
   });
 
   it('OPT-IN: refuses when the owner PID is still alive', () => {

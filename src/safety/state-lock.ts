@@ -128,26 +128,59 @@ export class StateLock {
    */
   private reclaimIfStale(): boolean {
     if (process.env.LINKEDIN_RECLAIM_STALE_LOCK !== '1') return false;
-
-    let owner: z.infer<typeof ownerSchema>;
-    try {
-      const raw = fs.readFileSync(path.join(this.directory, 'owner.json'), 'utf8');
-      owner = ownerSchema.parse(JSON.parse(raw));
-    } catch {
-      return false; // Unreadable/corrupt owner: cannot prove staleness — stay closed.
-    }
-    if (owner.host !== os.hostname()) return false; // Different host: undecidable.
-    if (isProcessAlive(owner.pid)) return false; // Owner is alive — the lock is legitimately held.
-
-    // A browser that survived the crash would still hold the profile dir.
-    if (this.profile && chromeHoldsProfile(this.directory)) return false;
+    const release = this.reclaimGuard();
+    if (!release) return false; // Another process is already reclaiming: stay closed.
 
     try {
-      fs.rmSync(this.directory, { recursive: true, force: true });
-      return true;
-    } catch {
-      return false;
+      // Owner read happens UNDER the guard: another reclaimer can no longer
+      // replace the lock between this check and the removal below.
+      let owner: z.infer<typeof ownerSchema>;
+      try {
+        const raw = fs.readFileSync(path.join(this.directory, 'owner.json'), 'utf8');
+        owner = ownerSchema.parse(JSON.parse(raw));
+      } catch {
+        return false; // Unreadable/corrupt owner: cannot prove staleness — stay closed.
+      }
+      if (owner.host !== os.hostname()) return false; // Different host: undecidable.
+      if (isProcessAlive(owner.pid)) return false; // Owner is alive — the lock is legitimately held.
+
+      // A browser that survived the crash would still hold the profile dir.
+      if (this.profile && chromeHoldsProfile(this.directory)) return false;
+
+      try {
+        fs.rmSync(this.directory, { recursive: true, force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    } finally {
+      release();
     }
+  }
+
+  /**
+   * Serialize reclamation attempts for this lock.
+   *
+   * Two processes can both observe the same stale owner; without this guard
+   * the slower one removes the FRESH lock the faster one just created. The
+   * guard is an exclusively created directory next to the lock. A guard left
+   * by a crash keeps reclamation disabled until a human removes it, which is
+   * the same fail-closed policy as the default.
+   */
+  private reclaimGuard(): (() => void) | undefined {
+    const guard = `${this.directory}.reclaim`;
+    try {
+      fs.mkdirSync(guard, { mode: 0o700 });
+    } catch {
+      return undefined;
+    }
+    return () => {
+      try {
+        fs.rmSync(guard, { recursive: true, force: true });
+      } catch {
+        /* A leftover guard only disables reclamation; it never deletes a lock. */
+      }
+    };
   }
 
   /** The canonical "someone else holds this lock" error for this lock kind. */
