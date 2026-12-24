@@ -9,6 +9,7 @@
     "minimatch": "11.0.10",
     "npm": "12.2.1",
     "path-scurry": "3.0.0",
+    "postcss-selector-parser": "7.1.8",
     "semver": "7.8.6",
     "undici": "6.29.1"
   }
