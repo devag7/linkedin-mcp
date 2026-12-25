@@ -37,7 +37,7 @@ try {
     try {
       await client.connect(transport);
       const tools = (await client.listTools()).tools;
-      assert.equal(tools.length, 24);
+      assert.equal(tools.length, 26);
       assert.equal(
         payload(await client.callTool({ name: 'whoami', arguments: {} })).data.sessionState,
         'not_checked',
@@ -240,7 +240,7 @@ try {
     }
   }
   console.log(
-    'PASS: two fresh built stdio processes, 24 tools, offline material/interview practice, explicit follow-up timing and unused-fact privacy, write IDs, confirmation refusal, persisted stop, blocked health, clean close.',
+    'PASS: two fresh built stdio processes, 26 tools, offline material/interview practice, explicit follow-up timing and unused-fact privacy, write IDs, confirmation refusal, persisted stop, blocked health, clean close.',
   );
 } finally {
   rmSync(dir, { recursive: true, force: true });
