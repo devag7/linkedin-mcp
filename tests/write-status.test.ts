@@ -137,6 +137,18 @@ describe('conservative write outcomes', () => {
   it('does not confuse an unreadable body with the empty reaction success fixture', () => {
     expect(classifyWrite({ ...raw(200), bodyReadFailed: true }, 'react').status).toBe('unknown');
   });
+  it('keeps an unverified profile save unknown instead of failed', () => {
+    // toRaw marks a save that closed the editor but could not be read back:
+    // it may have landed, so a retry must not be invited.
+    const body = '{"value":"urn:li:fsd_profile:1","saved":true,"verified":false,"uncertain":true}';
+    const o = classifyWrite({ ...raw(200, body), ok: false }, 'profile-edit');
+    expect(o.status).toBe('unknown');
+    expect(o.detail).toContain('Inspect');
+  });
+  it('reports a verified profile save as ok', () => {
+    const body = '{"value":"urn:li:fsd_profile:1","saved":true,"verified":true}';
+    expect(classifyWrite(raw(200, body), 'profile-edit').status).toBe('ok');
+  });
   it('requires a positive body signal for a non-reaction empty response', () => {
     expect(classifyWrite(raw(201), 'connect').status).toBe('unknown');
   });

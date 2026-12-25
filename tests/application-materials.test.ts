@@ -549,8 +549,8 @@ describe('native SDK application materials', () => {
     return parsed;
   }
 
-  it('keeps 24 tools and validates new structured output through the real SDK', async () => {
-    expect((await client.listTools()).tools).toHaveLength(24);
+  it('keeps 26 tools and validates new structured output through the real SDK', async () => {
+    expect((await client.listTools()).tools).toHaveLength(26);
     const response = await call(reuse);
     expect(response.isError).not.toBe(true);
     const data = decode(response).data;
@@ -628,7 +628,7 @@ describe('native SDK application materials', () => {
   });
 
   it('validates interview-only and combined requests through the SDK with no engine calls', async () => {
-    expect((await client.listTools()).tools).toHaveLength(24);
+    expect((await client.listTools()).tools).toHaveLength(26);
     for (const input of [base, reuse, { ...reuse, include_drafts: false }])
       expect(decode(await call({ ...input, include_interview_prep: false })).data).toEqual(
         decode(await call(input)).data,
