@@ -8,13 +8,16 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 export const publisherNpmVersion = '12.2.1';
-// npm 12.2.1 already bundles the earlier brace-expansion, http-cache-semantics
-// and postcss-selector-parser fixes. These replacements cover what it still lacks.
+// npm 12.2.1 already bundles the earlier brace-expansion and http-cache-semantics
+// fixes. These replacements cover what it still lacks. postcss-selector-parser
+// 7.1.8 fixes GHSA-67xj-gfww-g738 (quadratic selector parsing); npm 12.2.3, the
+// latest, still bundles 7.1.6.
 export const bundlePatches = {
   glob: ['13.0.6', '14.0.7'],
   'ip-address': ['10.7.2', '10.7.5'],
   minimatch: ['10.2.5', '11.0.10'],
   'path-scurry': ['2.0.2', '3.0.0'],
+  'postcss-selector-parser': ['7.1.6', '7.1.8'],
   semver: ['7.8.5', '7.8.6'],
   undici: ['6.29.0', '6.29.1'],
 };
@@ -23,6 +26,8 @@ export const bundlePatches = {
 export const bundleDependencyChanges = {
   glob: { minimatch: '^11.0.5', minipass: '^7.1.3', 'path-scurry': '^3.0.0' },
   minimatch: { 'brace-expansion': '^5.0.12', '@isaacs/nonrecursive-glob-match': '^1.1.0' },
+  // 7.1.8 drops cssesc and keeps util-deprecate.
+  'postcss-selector-parser': { 'util-deprecate': '^1.0.2' },
 };
 // New modules required by the replacements, copied into the bundle beside them.
 export const bundleAdditions = { '@isaacs/nonrecursive-glob-match': '1.1.0' };
@@ -33,7 +38,13 @@ export const bundleAdditions = { '@isaacs/nonrecursive-glob-match': '1.1.0' };
 // packed itself, so the exposure is accepted until npm bundles a fixed tar.
 // The exception is pinned to tar 7.5.22: any other tar version, any other
 // package, or any advisory not listed here still fails the release.
+// promzard 4.0.0 (GHSA-fc4x-77cm-c82f, code injection through prompt context
+// names) has no fixed release; every version up to 4.0.0 is affected. npm loads
+// it only through init-package-json for `npm init`, which this CLI never runs:
+// the workflow calls it only to publish the tarball it packed. Pinned to 4.0.0
+// like the tar exception, so a new advisory or version still fails the release.
 export const acceptedAdvisories = {
+  promzard: { version: '4.0.0', ids: ['GHSA-fc4x-77cm-c82f'] },
   tar: { version: '7.5.22', ids: [
     'GHSA-25mm-r35j-6hgm',
     'GHSA-mhqm-9wj8-w7r4',

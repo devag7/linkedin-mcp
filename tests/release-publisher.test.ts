@@ -111,7 +111,7 @@ describe('isolated release publisher bundle repair', () => {
     patchPublisherBundles(root);
     expect(() => verifyBundleDependencies(root)).toThrow('needs bundled');
     const satisfy: Record<string, string> = {
-      'brace-expansion': '5.0.12', 'lru-cache': '11.5.2', minipass: '7.1.3',
+      'brace-expansion': '5.0.12', 'lru-cache': '11.5.2', minipass: '7.1.3', 'util-deprecate': '1.0.2',
     };
     for (const [name, version] of Object.entries(satisfy)) writePackage(`node_modules/npm/node_modules/${name}`, name, version);
     for (const name of Object.keys(bundlePatches)) {
@@ -184,6 +184,17 @@ describe('publisher-only cache prohibition guard', () => {
     expect(() => checkAudit(report([advisory('GHSA-zzzz-zzzz-zzzz')]), root)).toThrow('tar: GHSA-zzzz-zzzz-zzzz');
     expect(() => checkAudit(report([], { glob: { via: [advisory(ids[0])] } }), root)).toThrow('glob: ' + ids[0]);
     writePackage('node_modules/npm/node_modules/tar', 'tar', '7.5.23');
+    expect(() => checkAudit(report([advisory(ids[0])]), root)).toThrow('Unreviewed publisher advisories');
+  });
+  it('accepts only the reviewed promzard advisory at the pinned promzard version', () => {
+    const { root, writePackage } = fixture();
+    const { version, ids } = acceptedAdvisories.promzard;
+    writePackage('node_modules/npm/node_modules/promzard', 'promzard', version);
+    const advisory = (id: string) => ({ title: id, url: `https://github.com/advisories/${id}` });
+    const report = (via: object[]) => ({ vulnerabilities: { npm: { via: ['promzard'] }, promzard: { via } } });
+    expect(() => checkAudit(report(ids.map(advisory)), root)).not.toThrow();
+    expect(() => checkAudit(report([advisory('GHSA-zzzz-zzzz-zzzz')]), root)).toThrow('promzard: GHSA-zzzz-zzzz-zzzz');
+    writePackage('node_modules/npm/node_modules/promzard', 'promzard', '4.0.1');
     expect(() => checkAudit(report([advisory(ids[0])]), root)).toThrow('Unreviewed publisher advisories');
   });
 });
