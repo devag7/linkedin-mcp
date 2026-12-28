@@ -106,6 +106,15 @@ export function classifyWrite(raw: RawPostResult, kind: WriteKind): WriteOutcome
     httpStatus: raw.status,
     detail: UNKNOWN_WRITE_DETAIL,
   });
+  // A write that was dispatched but whose outcome could not be confirmed MUST
+  // stay `unknown`: `failed` would invite a retry that may duplicate a
+  // mutation that actually landed. Producers set this marker explicitly.
+  if (
+    raw.json &&
+    typeof raw.json === 'object' &&
+    (raw.json as Record<string, unknown>)['uncertain'] === true
+  )
+    return unknown();
   // A server error/timeout can arrive after the mutation committed.
   if (raw.status === 0 || raw.status === 408 || raw.status >= 500) return unknown();
   if (raw.bodyReadFailed && raw.ok) return unknown();

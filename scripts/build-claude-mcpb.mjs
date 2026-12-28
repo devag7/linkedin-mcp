@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const fromSource = process.argv[2] === '--from-source';
+const expectedToolCount = fromSource ? 26 : 24;
 const version = fromSource ? JSON.parse(readFileSync('package.json', 'utf8')).version : '4.4.0';
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const expectedSha256 = 'df8ecf6fa8d4143bbc8625b1f8b494e5a3445667b9134f8a94e9db614e2cc1a8';
@@ -47,7 +48,8 @@ async function verifyCold(folder) {
   try {
     await client.connect(transport);
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.length, 24, 'Pinned published package must expose 24 tools.');
+    assert.equal(tools.length, expectedToolCount,
+      `${fromSource ? 'Current source' : 'Pinned published package'} must expose ${expectedToolCount} tools.`);
     const who = await client.callTool({ name: 'whoami', arguments: {} });
     assert.equal(who.structuredContent?.data?.sessionState, 'not_checked');
     assert.equal(who.structuredContent?.data?.loggedIn, null);
@@ -157,7 +159,7 @@ try {
     manifest.version = version;
     manifest.display_name += ' (unreleased candidate)';
     manifest.description = 'Unreleased source candidate; not the published npm artifact. ' + manifest.description;
-    writeFileSync(join(bundle, 'README.md'), `# Unreleased LinkedIn MCP source candidate\n\nBuilt from the current checkout, version ${version}. These are not the public npm or MCPB bytes. Identify this build by the receipt archive and bundle SHA-256 values. It exposes 24 tools; cold protocol checks do not establish native-client or live-provider compatibility.\n\nUnsigned local Node code runs with the user account permissions. Account access requires a separate manual login and scoped consent. Writes remain disabled by default. No application submission or full data erasure is provided. See https://github.com/devag7/linkedin-mcp/blob/main/docs/PRIVACY.md for retention and support details.\n`);
+    writeFileSync(join(bundle, 'README.md'), `# Unreleased LinkedIn MCP source candidate\n\nBuilt from the current checkout, version ${version}. These are not the public npm or MCPB bytes. Identify this build by the receipt archive and bundle SHA-256 values. It exposes ${expectedToolCount} tools; cold protocol checks do not establish native-client or live-provider compatibility.\n\nUnsigned local Node code runs with the user account permissions. Account access requires a separate manual login and scoped consent. Writes remain disabled by default. No application submission or full data erasure is provided. See https://github.com/devag7/linkedin-mcp/blob/main/docs/PRIVACY.md for retention and support details.\n`);
     writeFileSync(join(bundle, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   }
   assert.equal(manifest.version, version);

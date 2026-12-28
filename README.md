@@ -13,7 +13,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/devag7/linkedin-mcp?style=social)](https://github.com/devag7/linkedin-mcp)
 [![Follow @devag7](https://img.shields.io/github/followers/devag7?label=Follow%20%40devag7&style=social)](https://github.com/devag7)
 
-**24 tools** · profiles, jobs, companies, feed, inbox · local, no hosted service · writes off by default
+**26 tools** · profiles, jobs, companies, feed, inbox · local, no hosted service · writes off by default
 
 ⭐ If LinkedIn MCP saves you time, [star the repo](https://github.com/devag7/linkedin-mcp) so others can find it, [follow @devag7](https://github.com/devag7) for new tools, and [sponsor its upkeep](https://github.com/sponsors/devag7) if your team relies on it.
 After a successful `--login` the CLI mentions this once in your terminal and can star it with your own `gh` login if you type `y`. It never appears in MCP server mode or CI; set `LINKEDIN_MCP_NO_STAR_PROMPT=1` to turn it off.
@@ -108,13 +108,13 @@ supply and never fills or submits an application.
 
 <!-- capabilities:start -->
 
-24 registered tools. Native contract version 1 returns structuredContent and identical JSON text, with fetchedAt, source, partial and status metadata. [Full route and verification inventory](docs/CAPABILITIES.md).
+26 registered tools. Native contract version 1 returns structuredContent and identical JSON text, with fetchedAt, source, partial and status metadata. [Full route and verification inventory](docs/CAPABILITIES.md).
 
 | Group | Tools |
 | --- | --- |
 | Session | `whoami`, `health_check`, `close_session` |
 | Reads | `get_my_profile`, `get_profile`, `get_feed`, `get_notifications`, `search_people`, `search_jobs`, `get_inbox`, `get_job_details`, `prepare_job_application`, `export_application_tracker`, `search_companies`, `get_company`, `get_company_posts`, `get_company_employees`, `get_pending_invitations`, `get_conversation` |
-| Opt-in alpha writes | `connect_with_person`, `send_message`, `create_post`, `react_to_post`, `comment_on_post` |
+| Opt-in alpha writes | `connect_with_person`, `send_message`, `create_post`, `react_to_post`, `comment_on_post`, `update_profile_headline`, `update_profile_about` |
 
 <!-- capabilities:end -->
 
